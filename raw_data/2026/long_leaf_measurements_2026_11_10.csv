@@ -1,0 +1,24 @@
+"In this datasheet, we will record the 3 longest leaf lengths for all graminoids. The goal of this is to match the protocol in 2025, so we can directly compare the growth of graminoids from 2025 to 2026. We know that the shrubs grew less, but what about the graminoids??",,,,,,,
+The date the measurement was taken,The monolith ID,"Pick the three longest leaves you can find-- spend no more than about 15 seconds picking the leaf. This isn't an exhaustive search. Just the three longest leaves you see quickly. Measure their length by gently pulling them straight and measuring them (likely with a measuring tape. If the tips of the graminoid are browning, you should still include them in the measurement, as we are trying to capture the maximum length any graminoid in this pot reached. Please record in cm to 1 decimal point. ex. 12.2",,,,,
+date,monolith_id,longl1_cm,longl1_func,longl2_cm,longl2_func,longl3_cm,longl3_func
+10-Nov-26,M_01,10.6,graminoid,8.4,graminoid,6.9,graminoid
+10-Nov-26,M_02,15.7,graminoid,13.9,graminoid,13.6,graminoid
+10-Nov-26,M_03,18.3,graminoid,15.5,graminoid,11.6,graminoid
+10-Nov-26,M_04,20.4,graminoid,18.9,graminoid,18.9,graminoid
+10-Nov-26,M_05,NA,NA,NA,NA,NA,NA
+10-Nov-26,M_06,4.5,forb,4.4,forb,3.8,forb
+10-Nov-26,M_07,10,graminoid,4.3,graminoid,0.8,forb
+10-Nov-26,M_08,15.3,graminoid,13.4,graminoid,8.6,graminoid
+10-Nov-26,M_09,2.1,forb,1.3,forb,1.9,forb
+10-Nov-26,M_10,5.5,forb,4.8,forb,3.9,forb
+10-Nov-26,M_11,NA,NA,NA,NA,NA,NA
+10-Nov-26,M_12,8.5,graminoid,8,graminoid,6.9,graminoid
+10-Nov-26,M_13,20.2,graminoid,19.9,graminoid,15.2,graminoid
+10-Nov-26,M_14,10.2,graminoid,8.2,graminoid,7.1,graminoid
+10-Nov-26,M_15,19.2,graminoid,19,graminoid,15.5,graminoid
+10-Nov-26,M_16,0.6,forb,0.6,forb,0.5,forb
+10-Nov-26,M_17,21.4,graminoid,18.1,graminoid,17.1,graminoid
+10-Nov-26,M_18,NA,NA,NA,NA,NA,NA
+10-Nov-26,M_19,0.7,forb,0.9,forb,0.6,forb
+10-Nov-26,M_20,14.4,graminoid,12.1,graminoid,11.9,graminoid
+10-Nov-26,M_21,14.2,graminoid,12.7,graminoid,11.7,graminoid

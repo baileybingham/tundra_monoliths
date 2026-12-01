@@ -20,8 +20,19 @@ above26 <- read_csv("raw_data/2026/Above-ground-measurements.csv", ##import raw 
     monolith_id = paste0("M_", monolith_id))
 names(above26)
 
+#import 2026 long leaf data
+long26 <-read_csv("raw_data/2026/long_leaf_measurements_2026_11_10.csv", 
+                 skip = 2, #skip the first 2 rows since they include metadata
+                 na = c("", "NA", "N/A", "na", "n/a", "NaN", "-", "#N/A", " "), #write all of these variations as na
+                 col_types = cols(.default = col_character()), #read everything as text so typos like "0,32" or "o.40" are not lost
+                 name_repair = tolower)%>%  #change heading names to lowercase
+  mutate(
+    monolith_id = str_pad(monolith_id, width = 2, side = "left", pad = "0"), #make sure all monolith IDs are two digits
+   )
+names(long26)
+
 # ==============================================================================
-# DATA TIDYING
+# DATA TIDYING ABOVE GROUND
 # ==============================================================================
 height_cols <- c("qne_h", "qes_h", "qsw_h", "qwn_h") # height of the tallest plant in each quadrant (cm)
 leaf_cols   <- c("l1", "l2", "l3") # length of three marked leaves (cm)
@@ -137,7 +148,7 @@ above26_clean <-above26_clean %>%
 # Add simulated date and experimental day to data for easier comparison to other years
 # ==============================================================================
 actual_start    <- as.Date("2026-07-17")
-simulated_start <- as.Date("2026-05-23") # this is the date that we were simulating the light and temp conditions for. Year is arbitrary.
+simulated_start <- as.Date("2026-05-24") # this is the date that we were simulating the light and temp conditions for. Year is arbitrary.
 
 above26_clean2 <- above26_clean %>%
   mutate(
@@ -271,3 +282,4 @@ head(above25_clean2)
 final25 <- select (above25_clean2, date, sim_date, exp_day, monolith_id, treatment, avg_height_cm)
 
 write_csv(final25,"data/2025_gramleaflength_clean.csv") 
+

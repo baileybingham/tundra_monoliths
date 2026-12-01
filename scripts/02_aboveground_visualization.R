@@ -98,7 +98,7 @@ bothyrs <- bind_rows(
 
 # average leaf length per monolith per date first (2026 has multiple leaves per monolith)
 per_monolith <- bothyrs %>%
-  group_by(year, treatment, monolith_id, sim_date) %>%
+  group_by(year, treatment, monolith_id, sim_date, exp_day) %>%
   summarise(length_cm = mean(length_cm, na.rm = TRUE), .groups = "drop") %>%
   filter(!is.nan(length_cm))
 
@@ -146,9 +146,9 @@ ref_dates <- tibble::tribble(
   "2025", "con",      as.Date("2000-07-29"),
   "2025", "hw",       as.Date("2000-07-29"),
   "2025", "ext",      as.Date("2000-07-31"),
-  "2026", "con",      as.Date("2000-07-31"),
-  "2026", "hw",       as.Date("2000-07-31"),
-  "2026", "ext",      as.Date("2000-07-31")
+  "2026", "con",      as.Date("2000-07-29"),
+  "2026", "hw",       as.Date("2000-07-29"),
+  "2026", "ext",      as.Date("2000-07-29")
 ) %>%
   mutate(treatment = factor(treatment, levels = levels(summ$treatment)))
 
@@ -163,6 +163,7 @@ relative_avg <- summ %>%
   ) %>%
   ungroup()
 
+
 ggplot(relative_avg, aes(sim_date, mean_change, colour = treatment, linetype = year, shape = year)) +
   geom_vline(xintercept = as.Date("2000-08-14"),
              linetype = "dashed", colour = "gold",
@@ -170,9 +171,8 @@ ggplot(relative_avg, aes(sim_date, mean_change, colour = treatment, linetype = y
   geom_hline(yintercept = 0,
              linetype = "dashed", colour = "black",
              linewidth = 0.8) +
-  geom_line() +
-  geom_point(size = 2) +
-  # geom_errorbar(aes(ymin = mean - se, ymax = mean + se), width = 1) +
+  geom_line(size = 1.5) +
+  geom_point(size = 3) +
   scale_colour_manual(values = treatment_cols,
                       labels = c(con = "Control", hw = "Heat wave", ext = "Extended")
   ) +
@@ -229,3 +229,61 @@ ggplot(filtered_relative_avg, aes(sim_date, mean_change, colour = treatment, lin
        colour = "Treatment", linetype = "Year", shape = "Year")+
   theme_minimal()
 
+
+# =================================================================================
+#                   KEEP ONLY PLANTS THAT HAD GRAMINOIDS 
+# =================================================================================
+# Per monolith, but remove ones without graminoids
+filtered_gram <- per_monolith %>%
+  filter(!monolith_id %in% c("M_05", "M_06", "M_09","M_10", "M_11", "M_16", "M_18",  "M_19"))
+
+gram_summ <- filtered_gram %>%
+  group_by(year, treatment, sim_date, exp_day) %>%
+  summarise(
+    mean = mean(length_cm),
+    se   = sd(length_cm) / sqrt(n()),
+    .groups = "drop"
+  )
+
+ref_day <- tibble::tribble(
+  ~year, ~ref_day,
+  "2025", 55, #day 55 is 8 days before the start of the heat wave in 2025
+  "2026", 56)  # day 63 is 8 days before the start of the heat wave in 2026
+
+
+gram_relative_avg <- gram_summ %>%
+  left_join(ref_day, by = "year") %>%
+  group_by(year, treatment) %>%
+  mutate(
+    ref_mean    = mean[exp_day == first(ref_day)],
+    mean_rel    = mean / ref_mean,        # proportion of baseline (1 = no change)
+    se_rel      = se / ref_mean,
+    mean_change = mean - ref_mean         # change in cm (0 = no change)
+  ) %>%
+  ungroup()
+
+# crop early season and late season, when we wouldn't be expecting the plants to grow
+gram_crop <- gram_relative_avg %>%
+  filter(exp_day >= 55, exp_day <= 100)
+
+treatment_cols <- c(
+  con = "#4C72B0",   # blue
+  hw  = "#DD8452",   # orange
+  ext = "#55A868"    # green
+)
+
+ggplot(gram_crop,
+       aes(exp_day, mean_rel, colour = treatment,
+           linetype = year, shape = year,
+           group = interaction(treatment, year))) +
+  geom_hline(yintercept = 1, colour = "grey50", linewidth = 0.4) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2) +
+  scale_colour_manual(values = treatment_cols,
+                      labels = c(con = "Control", hw = "Heat wave", ext = "Extended")) +
+  scale_fill_manual(values = treatment_cols) +
+  scale_x_continuous(breaks = seq(55, 110, by = 7)) +
+  labs(x = "Days since reference day",
+       y = "Leaf length relative to baseline (1 = no change)",
+       colour = "Treatment", linetype = "Year", shape = "Year") +
+  theme_minimal()

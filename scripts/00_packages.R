@@ -1,4 +1,4 @@
-pckg.list <- c("data.table","tidyverse","sf","mapview","ggspatial")
+pckg.list <- c("data.table","tidyverse","sf","mapview","ggspatial", "slider")
 
 
 for(i in pckg.list){
