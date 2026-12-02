@@ -98,70 +98,62 @@ leaf_stats <- leaflg26 %>%
   ) %>%
   filter(!is.na(mean_l))
 
-leaf_cum <- leaf_stats %>%
-  arrange(monolith_id, exp_day) %>%
-  group_by(monolith_id) %>%
-  mutate(
-    mean_l_cum = cummax(mean_l),
-    max_l_cum  = cummax(max_l),
-    min_l_cum  = cummax(min_l)
-  ) %>%
-  ungroup() %>%
-  select(exp_day, date, sim_date, monolith_id, treatment, fxl_group, mean_l_cum ,
-         max_l_cum, min_l_cum)%>%
-  filter(between(exp_day, 70, 108))
-
-leaf_cum_trt <- leaf_cum %>%
-  group_by(treatment, exp_day) %>%
-  summarise(
-    mean_l = mean(mean_l_cum, na.rm = TRUE),
-    max_l  = mean(max_l_cum,  na.rm = TRUE),
-    n      = n(),
-    .groups = "drop"
-  )
-
 # ==============================================================================
 # Quick clean 2025 leaf length data. 
 # ==============================================================================
-# Keep only pots that have graminoids
-keep_monoliths <- unique(long_gram$monolith_id)
+#remove monoliths that had zero graminoids
+# Actually, every single monolith had at least a few blades, which would have been
+# the longest leaf each week. 
 
 # Per monolith, per date: mean / max / min across the three leaves
-leaf_stats <- gramleaf25 %>%
-  mutate(
-    treatment = factor(treatment, levels = c("con", "hw", "ext")),
-    mean_l = rowMeans(across(c(l1, l2, l3)), na.rm = TRUE),
-    max_l  = pmax(l1, l2, l3, na.rm = TRUE),
-    min_l  = pmin(l1, l2, l3, na.rm = TRUE)
-  ) %>%
-  filter(!is.na(mean_l))
+leaf_stats25 <- gramleaf25 %>%
+  mutate(year = 2025)
 
-leaf_cum <- leaf_stats %>%
-  arrange(monolith_id, exp_day) %>%
-  group_by(monolith_id) %>%
+leaf_stats26 <- leaf_stats %>%
   mutate(
-    mean_l_cum = cummax(mean_l),
-    max_l_cum  = cummax(max_l),
-    min_l_cum  = cummax(min_l)
+    year = 2026,
+    treatment = as.character(treatment)
+  ) %>%
+  select(year, date, sim_date, exp_day, monolith_id, treatment,
+         length_cm = mean_l)
+
+leaf_all <- bind_rows(leaf_stats25, leaf_stats26) %>%
+  relocate(year)
+
+## Edit exp_day to make it relative to the start of the heat wave
+# In 2025, the heat wave started on day 63 and in 2026 it started on day 71
+leaf_all <- leaf_all %>%
+  mutate(
+    trt_day = case_when(
+      year == 2025 ~ exp_day - 62,
+      year == 2026 ~ exp_day - 70
+    )
+  )
+
+# ==============================================================================
+# Transforming to cumulative, and relative values
+# ==============================================================================
+leaf_cum <- leaf_all %>%
+  arrange(year, monolith_id, exp_day) %>%
+  group_by(year, monolith_id) %>%
+  mutate(
+    cumlength_cm = cummax(replace_na(length_cm, -Inf)),
+    cumlength_cm = na_if(cumlength_cm, -Inf)
   ) %>%
   ungroup() %>%
-  select(exp_day, date, sim_date, monolith_id, treatment, fxl_group, mean_l_cum ,
-         max_l_cum, min_l_cum)%>%
-  filter(between(exp_day, 70, 108))
+  select(year, exp_day, date, sim_date, trt_day, monolith_id, treatment, cumlength_cm) %>%
+  filter(between(exp_day, 40, 120))
 
 leaf_cum_trt <- leaf_cum %>%
-  group_by(treatment, exp_day) %>%
+  group_by(year, treatment, exp_day, trt_day) %>%
   summarise(
-    mean_l = mean(mean_l_cum, na.rm = TRUE),
-    max_l  = mean(max_l_cum,  na.rm = TRUE),
+    mean_l = mean(cumlength_cm, na.rm = TRUE),
+    max_l  = max(cumlength_cm,  na.rm = TRUE),
     n      = n(),
     .groups = "drop"
   )
 
 
-# ==============================================================================
-# Combine with 2025 
-# ==============================================================================
 
 
 
@@ -169,43 +161,322 @@ leaf_cum_trt <- leaf_cum %>%
 # VISUALIZATIONS
 ##################################################################################
 treatment_cols <- c(
-  con = "#4C72B0",   # blue
-  hw  = "#DD8452",   # orange
-  ext = "#55A868"    # green
+  con = "#2FA7DD",   # blue
+  hw  = "#C00000",   # orange
+  ext = "#92D050"    # green
 )
 
 ##### Cumulative Leaf Length (no drops)
-ggplot(leaf_cum_trt, aes(exp_day, mean_l, colour = treatment)) +
+ggplot(leaf_cum_trt, aes(trt_day, mean_l, colour = treatment,
+                         linetype = factor(year), shape = factor(year),
+                         group = interaction(treatment, year))) +
   geom_line(linewidth = 0.9) +
   geom_point(size = 2) +
   scale_colour_manual(values = treatment_cols,
                       labels = c(con = "Control", hw = "Heat wave", ext = "Extended")) +
-  scale_x_continuous(breaks = seq(56, 108, by = 7)) +
-  labs(x = "Experimental day",
-       y = "Mean graminoid leaf length (cm)",
+  scale_x_continuous(breaks = seq(0, 36, by = 7)) +
+  labs(x = "Treatment Day",
+       y = "Graminoid leaf length (cm)",
        colour = "Treatment") +
   theme_minimal()
 
-#relative cumulative leaf length
-baseline <- leaf_cum_trt %>%
-  filter(exp_day == 70) %>%
-  select(treatment, ref_mean = mean_l, ref_max = max_l)
+##############################################################################
+# Cumulative leaf length, relative to start of heat wave
+##############################################################################
 
-leaf_cum_rel <- leaf_cum_trt %>%
-  left_join(baseline, by = "treatment") %>%
-  mutate(
-    mean_rel = mean_l - ref_mean,     # 1 = same as day 70
-    max_rel  = max_l  - ref_max,
-    days_since_ref = exp_day - 70
-  )
+baseline <- leaf_cum %>%
+  filter(trt_day == 0) %>%
+  select(year, monolith_id, ref = cumlength_cm)
 
-ggplot(leaf_cum_rel, aes(exp_day, mean_rel, colour = treatment)) +
-  geom_line(linewidth = 0.9) +
-  geom_point(size = 2) +
+leaf_cum_rel <- leaf_cum %>%
+  left_join(baseline, by = c("year", "monolith_id")) %>%
+  mutate(length_rel = cumlength_cm - ref) %>%
+  filter(between(trt_day, -7, 60))
+
+ggplot(leaf_cum_rel, aes(trt_day, length_rel, colour = treatment,
+                         linetype = factor(year), shape = factor(year),
+                         group = interaction(treatment, year))) +
+  annotate("rect", xmin = 1,  xmax = 14, ymin = -Inf, ymax = Inf,
+           fill = "firebrick",   alpha = 0.12) +
+  annotate("rect", xmin = 14, xmax = 32, ymin = -Inf, ymax = Inf,
+           fill = "darkgreen", alpha = 0.12) +
+  geom_smooth(se = FALSE, linewidth = 0.9)+
+ # geom_smooth(method = "nls", formula = y ~ k * (exp(b * x) - 1) / b,
+ #            method.args = list(start = list(k = 0.5, b = -0.01),
+ #                                algorithm = "port",
+ #                                lower = c(0, -1), upper = c(10, 1)),
+ #             se = FALSE, linewidth = 0.9)+
+ # geom_point(size = 2) +
   scale_colour_manual(values = treatment_cols,
                       labels = c(con = "Control", hw = "Heat wave", ext = "Extended")) +
-  scale_x_continuous(breaks = seq(56, 108, by = 7)) +
-  labs(x = "Experimental day",
-       y = "Mean graminoid leaf length (cm)",
-       colour = "Treatment") +
+  scale_x_continuous(breaks = seq(-7, 50, by = 7)) +
+  coord_cartesian(xlim = c(0, 37))+
+  labs(x = "Treatment Day",
+       y = "Change in cumulative 
+graminoid leaf length (cm)",
+       colour = "Treatment",
+       linetype = "Year") +
   theme_minimal()
+
+
+#########################################
+# Emphasizing the hw and extended
+#########################################
+# ------------------------------------------------------------------
+# One loess per treatment x year, grid starts at day -7
+# ------------------------------------------------------------------
+fits <- leaf_cum_rel %>%
+  group_by(treatment, year) %>%
+  group_modify(~ {
+    m <- suppressWarnings(loess(length_rel ~ trt_day, data = .x))
+    tibble(trt_day = seq(-7, 37, by = 0.25),
+           length_rel = suppressWarnings(
+             predict(m, newdata = data.frame(trt_day = trt_day))))
+  }) %>%
+  ungroup() %>%
+  mutate(treatment = as.character(treatment))
+
+# ------------------------------------------------------------------
+# 3. Shared line, days -7 to 14
+#    -7 to 0: all three treatments averaged (all were ambient)
+#     0 to 14: control + extended averaged
+#    Each piece is re-zeroed at day 0 so everything is relative to day 0
+# ------------------------------------------------------------------
+pre <- fits %>%
+  filter(trt_day <= 1) %>%
+  group_by(year, trt_day) %>%
+  summarise(length_rel = mean(length_rel), .groups = "drop") %>%
+  group_by(year) %>%
+  mutate(length_rel = length_rel - length_rel[trt_day == 1]) %>%
+  ungroup()
+
+mid <- fits %>%
+  filter(treatment %in% c("con", "ext"), between(trt_day, 1, 14)) %>%
+  group_by(year, trt_day) %>%
+  summarise(length_rel = mean(length_rel), .groups = "drop") %>%
+  group_by(year) %>%
+  mutate(length_rel = length_rel - length_rel[trt_day == 1]) %>%
+  ungroup()
+
+pooled_fit <- bind_rows(filter(pre, trt_day < 1), mid) %>%
+  mutate(treatment = "con")        # "con" so it takes the blue
+
+# ------------------------------------------------------------------
+# 4. Control and extended after day 14, both starting at the shared day-14 point
+# ------------------------------------------------------------------
+anchor <- mid %>%
+  filter(trt_day == 14) %>%
+  select(year, anchor = length_rel)
+
+base14 <- fits %>%
+  filter(treatment %in% c("con", "ext"), trt_day == 14) %>%
+  select(treatment, year, base = length_rel)
+
+after14 <- fits %>%
+  filter(treatment %in% c("con", "ext"), trt_day >= 14) %>%
+  left_join(base14, by = c("treatment", "year")) %>%
+  left_join(anchor, by = "year") %>%
+  mutate(length_rel = length_rel - base + anchor,
+         thick = trt_day <= 32)
+
+# ------------------------------------------------------------------
+# 5. Heat wave: shares the line until day 0, then diverges (starts at 0)
+# ------------------------------------------------------------------
+hw_dat <- fits %>%
+  filter(treatment == "hw", trt_day >= 1) %>%
+  group_by(year) %>%
+  mutate(length_rel = length_rel - length_rel[trt_day == 1]) %>%
+  ungroup() %>%
+  mutate(thick = trt_day <= 14)
+
+# ------------------------------------------------------------------
+# 6. Plot
+# ------------------------------------------------------------------
+ggplot(mapping = aes(trt_day, length_rel, colour = treatment,
+                     linetype = factor(year),
+                     group = interaction(treatment, year))) +
+  annotate("rect", xmin = 1,  xmax = 14, ymin = -Inf, ymax = Inf,
+           fill = "#C00000", alpha = 0.12) +
+  annotate("rect", xmin = 14, xmax = 32, ymin = -Inf, ymax = Inf,
+           fill = "#92D050", alpha = 0.12) +
+  # thin tails
+  geom_line(data = filter(hw_dat,  trt_day >= 14), linewidth = 0.7) +
+  geom_line(data = filter(after14, trt_day >= 32), linewidth = 0.7) +
+  # thick segments
+  geom_line(data = filter(hw_dat,  thick), linewidth = 1.8) +
+  geom_line(data = filter(after14, thick), linewidth = 1.8) +
+  geom_line(data = pooled_fit,             linewidth = 1.8) +   # shared line drawn last
+  scale_colour_manual(values = treatment_cols,
+                      labels = c(con = "Control", hw = "Heat wave", ext = "Extended")) +
+  scale_x_continuous(breaks = seq(-7, 49, by = 7)) +
+  coord_cartesian(xlim = c(1, 40),ylim = c(0, 112.5)) +
+  labs(x = "Treatment day",
+       y = "Change in max leaf length\nsince treatment start (cm)",
+       colour = "Treatment", linetype = "Year") +
+  theme_bw(base_size = 18) +
+  theme(text            = element_text(colour = "black"),
+        axis.title      = element_text(size = 17, colour = "black"),
+        axis.text       = element_text(size = 18, colour = "black"),
+        legend.title    = element_text(size = 15, colour = "black"),
+        legend.text     = element_text(size = 15, colour = "black"),
+        legend.key.width = unit(0.8, "cm"))
+
+# ------------------------------------------------------------------
+# Plot difference from Control
+# ------------------------------------------------------------------
+
+# Reference: pooled con + ext before day 14, control alone from day 14
+ref <- bind_rows(
+  pooled_fit %>% filter(trt_day < 14) %>% select(year, trt_day, ref = length_rel),
+  after14    %>% filter(treatment == "con") %>% select(year, trt_day, ref = length_rel)
+)
+
+# Extended: identical to the reference until day 14 (diff is exactly 0), then its own line
+ext_diff <- bind_rows(
+  pooled_fit %>% filter(trt_day < 14) %>% mutate(treatment = "ext"),
+  after14    %>% filter(treatment == "ext") %>% select(year, trt_day, treatment, length_rel)
+) %>%
+  left_join(ref, by = c("year", "trt_day")) %>%
+  mutate(diff = length_rel - ref)
+
+# Heat wave: difference from the reference, forced to start at 0 on day 0
+hw_diff <- hw_dat %>%
+  left_join(ref, by = c("year", "trt_day")) %>%
+  mutate(diff = length_rel - ref) %>%
+  group_by(year) %>%
+  mutate(diff = diff - diff[trt_day == 0]) %>%
+  ungroup()
+
+# Control = the zero line, as real data so it appears in the legend
+con_diff <- expand.grid(year = unique(ext_diff$year), trt_day = seq(0, 37, by = 0.25)) %>%
+  mutate(treatment = "con", diff = 0)
+
+ggplot(mapping = aes(trt_day, diff, colour = treatment,
+                     linetype = factor(year),
+                     group = interaction(treatment, year))) +
+  annotate("rect", xmin = 1,  xmax = 14, ymin = -Inf, ymax = Inf,
+           fill = "firebrick", alpha = 0.12) +
+  annotate("rect", xmin = 14, xmax = 32, ymin = -Inf, ymax = Inf,
+           fill = "darkgreen", alpha = 0.12) +
+  geom_line(data = hw_diff,  linewidth = 1.2) +
+  geom_line(data = ext_diff, linewidth = 1.2) +
+  geom_line(data = con_diff, linewidth = 1.2) +   # drawn last: sits on top of extended until day 14
+  scale_colour_manual(values = treatment_cols,
+                      labels = c(con = "Control", hw = "Heat wave", ext = "Extended")) +
+  scale_x_continuous(breaks = seq(0, 35, by = 7)) +
+  coord_cartesian(xlim = c(0, 37)) +
+  labs(x = "Treatment day",
+       y = "Difference in leaf growth\nfrom control (cm)",
+       colour = "Treatment", linetype = "Year",
+       caption = "0 = same as control. All treatments were identical at day 0; extended and control stayed identical until day 14.") +
+  theme_minimal()
+
+# ------------------------------------------------------------------
+# Plot treatments seperately
+# ------------------------------------------------------------------
+
+# Control copied into each panel as a grey reference line
+ctrl <- leaf_cum_rel %>%
+  filter(treatment == "con") %>%
+  select(-treatment)
+
+# When each treatment was outside the ambient chamber
+shade <- tibble::tribble(
+  ~treatment, ~xmin, ~xmax,
+  "hw",        1,     14,
+  "ext",      14,     32
+)
+
+leaf_cum_rel %>%
+  filter(treatment != "con") %>%
+  ggplot(aes(trt_day, length_rel, linetype = factor(year), group = factor(year))) +
+  geom_rect(data = shade, inherit.aes = FALSE,
+            aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+            fill = "grey70", alpha = 0.3) +
+  geom_smooth(data = ctrl, colour = "grey40", se = FALSE, linewidth = 0.7) +
+  geom_smooth(aes(colour = treatment), se = FALSE, linewidth = 0.9) +
+  facet_wrap(~ treatment, labeller = as_labeller(c(hw = "Heat wave", ext = "Extended"))) +
+  scale_colour_manual(values = treatment_cols, guide = "none") +
+  scale_x_continuous(breaks = seq(0, 42, by = 7)) +
+  labs(x = "Treatment day",
+       y = "Change in cumulative\ngraminoid leaf length (cm)",
+       linetype = "Year") +
+  theme_minimal()
+
+## relativizing the ext and heat wave seperately
+# Rebase to the last measurement on or before day 14, per monolith, then keep day 14 onward
+rebase14 <- function(d) {
+  d %>%
+    group_by(year, monolith_id) %>%
+    arrange(trt_day, .by_group = TRUE) %>%
+    mutate(ref14      = last(cumlength_cm[trt_day <= 14]),
+           length_rel = cumlength_cm - ref14) %>%
+    ungroup() %>%
+    filter(trt_day >= 14)
+}
+
+# Heat wave panel: relative to day 0 (your existing length_rel)
+hw_dat   <- leaf_cum_rel %>% filter(treatment == "hw")  %>% mutate(panel = "hw")
+ctrl_hw  <- leaf_cum_rel %>% filter(treatment == "con") %>% mutate(panel = "hw")
+
+# Extended panel: relative to day 14
+ext_dat  <- leaf_cum_rel %>% filter(treatment == "ext") %>% rebase14() %>% mutate(panel = "ext")
+ctrl_ext <- leaf_cum_rel %>% filter(treatment == "con") %>% rebase14() %>% mutate(panel = "ext")
+
+lev <- c("hw", "ext")
+trt  <- bind_rows(hw_dat, ext_dat)   %>% mutate(panel = factor(panel, levels = lev))
+ctrl <- bind_rows(ctrl_hw, ctrl_ext) %>% mutate(panel = factor(panel, levels = lev))
+
+shade <- tibble::tribble(
+  ~panel, ~xmin, ~xmax,
+  "hw",    1,     14,
+  "ext",  14,     32
+) %>% mutate(panel = factor(panel, levels = lev))
+
+panel_labs <- c(hw  = "Heat wave (relative to day 0)",
+                ext = "Warm autumn (relative to day 14)")
+
+ggplot(trt, aes(trt_day, length_rel, linetype = factor(year), group = factor(year))) +
+  geom_rect(data = shade, inherit.aes = FALSE,
+            aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+            fill = "grey70", alpha = 0.3) +
+  geom_smooth(data = ctrl, colour = "grey40", se = FALSE, linewidth = 0.7) +
+  geom_smooth(aes(colour = treatment), se = FALSE, linewidth = 0.9) +
+  facet_wrap(~ panel, scales = "free", labeller = as_labeller(panel_labs)) +
+  scale_colour_manual(values = treatment_cols, guide = "none") +
+  scale_x_continuous(breaks = seq(0, 42, by = 7)) +
+  labs(x = "Treatment day",
+       y = "Change in cumulative 
+  graminoid leaf length (cm)",
+       linetype = "Year",
+       caption = "Grey box = period when treatment was applied") +
+  theme_minimal()
+
+
+growth35 <- leaf_cum_rel %>%
+  filter(trt_day <= 35) %>%
+  group_by(year, monolith_id, treatment) %>%
+  slice_max(trt_day, n = 1, with_ties = FALSE) %>%   # last measurement on or before day 35
+  ungroup() %>%
+  mutate(treatment = factor(treatment, levels = c("con", "hw", "ext")))
+
+ggplot(growth35, aes(treatment, length_rel, fill = treatment, colour = treatment)) +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7) +
+  geom_violin(linewidth = 0.6,
+              quantiles = 0.5,
+              quantile.linetype = 1,
+              quantile.linewidth = 1.5) +
+    facet_wrap(.~year) +
+  scale_fill_manual(values = scales::alpha(treatment_cols, 0.2), guide = "none") +
+  scale_colour_manual(values = treatment_cols, guide = "none") +
+  scale_x_discrete(labels = c(con = "Control", hw = "Heat wave", ext = "Extended")) +
+  labs(x = NULL,
+       y = "Total graminoid leaf growth (cm)") +
+  theme_bw(base_size = 18) +
+  theme(text            = element_text(colour = "black"),
+        axis.title      = element_text(size = 17, colour = "black"),
+        axis.text       = element_text(size = 15, colour = "black"),
+        strip.text      = element_text(size = 22, face = "bold", colour = "black"),
+        legend.title    = element_text(size = 15, colour = "black"),
+        legend.text     = element_text(size = 15, colour = "black"),
+        legend.key.width = unit(0.8, "cm"))

@@ -11,7 +11,7 @@ source(file.path("scripts","00_packages.R")) # load the packages listed in the 0
 
 #Import 2026 raw data
 above26 <- read_csv("raw_data/2026/Above-ground-measurements.csv", ##import raw above ground measurement file,
-                  skip = 3, #skip the first 3 rows since they include metadata
+                  skip = 2, #skip the first 2 rows since they include metadata
                   na = c("", "NA", "N/A", "na", "n/a", "NaN", "-", "#N/A", " "), #write all of these variations as na
                   col_types = cols(.default = col_character()), #read everything as text so typos like "0,32" or "o.40" are not lost
                   name_repair = tolower)%>%  #change heading names to lowercase
